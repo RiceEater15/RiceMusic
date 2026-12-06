@@ -1,3 +1,4 @@
+
 import AVFoundation
 import MediaPlayer
 import MusicCore
@@ -25,6 +26,7 @@ final class PlayerViewModel: NSObject, ObservableObject {
     func search() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+
         core.search(query: q) { [weak self] tracks in
             DispatchQueue.main.async {
                 self?.results = tracks
@@ -40,6 +42,7 @@ final class PlayerViewModel: NSObject, ObservableObject {
 
     func togglePlay() {
         guard let player else { return }
+
         if player.rate > 0 {
             player.pause()
             isPlaying = false
@@ -57,49 +60,70 @@ final class PlayerViewModel: NSObject, ObservableObject {
                 }
                 return
             }
+
             DispatchQueue.main.async {
-                self?.startPlayback(url: url, headers: stream.headers, track: track, stream: stream)
+                self.startPlayback(
+                    url: url,
+                    headers: stream.headers,
+                    track: track
+                )
             }
         }
     }
 
-    private func startPlayback(url: URL, headers: [String: String], track: IosTrack, stream: IosStream) {
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    private func startPlayback(
+        url: URL,
+        headers: [String: String],
+        track: IosTrack
+    ) {
+        let asset = AVURLAsset(
+            url: url,
+            options: ["AVURLAssetHTTPHeaderFieldsKey": headers]
+        )
+
         let item = AVPlayerItem(asset: asset)
+
         itemObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard let self, item.status == .failed else { return }
-            // Signed URLs expire; re-extract once instead of giving up.
             guard self.retryCount < 1, let track = self.currentTrack else { return }
+
             self.retryCount += 1
             self.extractAndPlay(track)
         }
+
         player = AVPlayer(playerItem: item)
         player?.play()
+
         isPlaying = true
         currentTitle = "\(track.title) — \(track.artist)"
-        updateNowPlaying(track: track, duration: stream.expiresAtEpochMs)
+
+        updateNowPlaying(track: track)
     }
 
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+
         center.playCommand.addTarget { [weak self] _ in
             self?.togglePlay()
             return .success
         }
+
         center.pauseCommand.addTarget { [weak self] _ in
             self?.togglePlay()
             return .success
         }
     }
 
-    private func updateNowPlaying(track: IosTrack, duration: Int64?) {
+    private func updateNowPlaying(track: IosTrack) {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyArtist: track.artist
         ]
-        if let durationSeconds = track.durationSeconds {
-            info[MPMediaItemPropertyPlaybackDuration] = durationSeconds
+
+        if let duration = track.durationSeconds {
+            info[MPMediaItemPropertyPlaybackDuration] = duration.int64Value
         }
+
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }
