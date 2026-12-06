@@ -15,7 +15,7 @@ jobs:
       - name: Checkout RiceMusic
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,28 +26,23 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app
           xcodebuild -version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Check Gradle files
+      - name: Install build tools
         run: |
-          echo "Repository contents:"
+          brew install gradle xcodegen
+
+      - name: Check project structure
+        run: |
           ls -la
-          echo "Gradle files:"
-          find . -maxdepth 3 \( -name "gradlew" -o -name "gradlew.bat" -o -name "gradle-wrapper.properties" \)
+          test -f settings.gradle.kts
+          test -f musiccore/build.gradle.kts
+          test -f iosApp/project.yml
 
-      - name: Generate Gradle Wrapper
+      - name: Build RiceMusic
         run: |
-          if [ ! -f gradlew ]; then
-            brew install gradle
-            gradle wrapper
-          fi
-          chmod +x gradlew
+          chmod +x scripts/build_ipa.sh
+          ./scripts/build_ipa.sh
 
-      - name: Build RiceMusic IPA
-        run: ./scripts/build_ipa.sh
-
-      - name: Upload RiceMusic IPA
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: RiceMusic-iOS
