@@ -1,3 +1,4 @@
+
 import MusicCore
 import SwiftUI
 
@@ -6,7 +7,7 @@ struct ContentView: View {
     @State private var searchText: String = ""
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             VStack(spacing: 0) {
                 List(player.results, id: \.id) { track in
                     Button {
