@@ -27,19 +27,25 @@ jobs:
           xcodebuild -version
 
       - name: Install XcodeGen
-        run: |
-          brew install xcodegen
+        run: brew install xcodegen
 
-      - name: Prepare build script
+      - name: Check Gradle files
         run: |
-          chmod +x scripts/build_ipa.sh
-          if [ -f gradlew ]; then
-            chmod +x gradlew
+          echo "Repository contents:"
+          ls -la
+          echo "Gradle files:"
+          find . -maxdepth 3 \( -name "gradlew" -o -name "gradlew.bat" -o -name "gradle-wrapper.properties" \)
+
+      - name: Generate Gradle Wrapper
+        run: |
+          if [ ! -f gradlew ]; then
+            brew install gradle
+            gradle wrapper
           fi
+          chmod +x gradlew
 
       - name: Build RiceMusic IPA
-        run: |
-          ./scripts/build_ipa.sh
+        run: ./scripts/build_ipa.sh
 
       - name: Upload RiceMusic IPA
         uses: actions/upload-artifact@v4
