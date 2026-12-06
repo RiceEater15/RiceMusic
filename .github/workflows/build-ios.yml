@@ -1,0 +1,49 @@
+
+name: Build RiceMusic iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout RiceMusic
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+
+      - name: Prepare build script
+        run: |
+          chmod +x scripts/build_ipa.sh
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+          fi
+
+      - name: Build RiceMusic IPA
+        run: |
+          ./scripts/build_ipa.sh
+
+      - name: Upload RiceMusic IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiceMusic-iOS
+          path: iosApp/MusicApp-unsigned.ipa
+          if-no-files-found: error
