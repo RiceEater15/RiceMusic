@@ -17,13 +17,16 @@ struct ContentView: View {
                                 Text(track.title)
                                     .font(.headline)
                                     .lineLimit(1)
+
                                 Text(track.artist)
                                     .font(.subheadline)
                                     .lineLimit(1)
                             }
+
                             Spacer()
+
                             if let duration = track.durationSeconds {
-                                Text(format(duration: duration))
+                                Text(format(duration: duration.int64Value))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -35,7 +38,9 @@ struct ContentView: View {
                     HStack {
                         Text(player.currentTitle)
                             .lineLimit(1)
+
                         Spacer()
+
                         Button(player.isPlaying ? "Pause" : "Play") {
                             player.togglePlay()
                         }
@@ -54,8 +59,8 @@ struct ContentView: View {
     }
 
     private func format(duration: Int64) -> String {
-        let m = duration / 60
-        let s = duration % 60
-        return String(format: "%d:%02d", m, s)
+        let minutes = duration / 60
+        let seconds = duration % 60
+        return String(format: "%d:%02d", minutes, seconds)
     }
 }
