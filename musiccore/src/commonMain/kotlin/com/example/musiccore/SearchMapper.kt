@@ -1,3 +1,4 @@
+
 package com.example.musiccore
 
 import com.metrolist.innertubex.models.response.SearchResponse
@@ -6,17 +7,16 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * SearchResponse exposes sectionListRenderer / tabbedSearchResultsRenderer as raw JsonObject,
- * so renderer traversal is manual (same approach as the harness and NewPipe).
- *
- * If search returns empty results after a library/YouTube layout change, inspect the JSON
- * shape here: contents -> tabbedSearchResultsRenderer -> tabs -> tabRenderer -> content ->
- * sectionListRenderer -> contents -> (musicShelfRenderer | itemSectionRenderer).
- */
 internal object SearchMapper {
     fun map(response: SearchResponse): List<IosTrack> {
         val out = LinkedHashMap<String, IosTrack>()
+
+        fun addTrack(track: IosTrack?) {
+            if (track != null && !out.containsKey(track.id)) {
+                out[track.id] = track
+            }
+        }
+
         try {
             val root =
                 response.contents?.sectionListRenderer
@@ -26,19 +26,20 @@ internal object SearchMapper {
                 val so = section as? JsonObject ?: return@forEach
 
                 so.obj("musicShelfRenderer")?.arr("contents")?.forEach { item ->
-                    parseMusicResponsiveListItem(item as? JsonObject)?.let { out.putIfAbsent(it.id, it) }
+                    addTrack(parseMusicResponsiveListItem(item as? JsonObject))
                 }
 
                 so.obj("itemSectionRenderer")?.arr("contents")?.forEach { item ->
                     val io = item as? JsonObject
-                    parseVideoRenderer(io?.obj("videoRenderer"))?.let { out.putIfAbsent(it.id, it) }
-                    parsePlaylistVideoRenderer(io?.obj("playlistVideoRenderer"))
-                        ?.let { out.putIfAbsent(it.id, it) }
+
+                    addTrack(parseVideoRenderer(io?.obj("videoRenderer")))
+                    addTrack(parsePlaylistVideoRenderer(io?.obj("playlistVideoRenderer")))
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
+
         return out.values.toList()
     }
 
@@ -50,6 +51,7 @@ internal object SearchMapper {
 
     private fun parseMusicResponsiveListItem(renderer: JsonObject?): IosTrack? {
         if (renderer == null) return null
+
         val id =
             renderer.obj("playlistItemData")?.str("videoId")
                 ?: renderer.obj("overlay")
@@ -60,10 +62,21 @@ internal object SearchMapper {
                     ?.obj("watchEndpoint")
                     ?.str("videoId")
                 ?: return null
+
         val flex = renderer.arr("flexColumns") ?: return null
-        val title = flex.getOrNull(0)?.let { (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer") }
-        val artist = flex.getOrNull(1)?.let { (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer") }
-        val album = flex.getOrNull(2)?.let { (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer") }
+
+        val title = flex.getOrNull(0)?.let {
+            (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer")
+        }
+
+        val artist = flex.getOrNull(1)?.let {
+            (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer")
+        }
+
+        val album = flex.getOrNull(2)?.let {
+            (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer")
+        }
+
         val artwork =
             renderer.obj("thumbnail")
                 ?.obj("musicThumbnailRenderer")
@@ -71,11 +84,15 @@ internal object SearchMapper {
                 ?.arr("thumbnails")
                 ?.lastOrNull()
                 ?.let { (it as? JsonObject)?.str("url") }
+
         val duration =
             renderer.arr("fixedColumns")
                 ?.getOrNull(0)
-                ?.let { (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer") }
+                ?.let {
+                    (it as? JsonObject)?.textOf("musicResponsiveListItemFlexColumnRenderer")
+                }
                 ?.let(::parseDuration)
+
         return IosTrack(
             id = id,
             title = title ?: return null,
@@ -88,16 +105,21 @@ internal object SearchMapper {
 
     private fun parseVideoRenderer(renderer: JsonObject?): IosTrack? {
         if (renderer == null) return null
+
         val id = renderer.str("videoId") ?: return null
+
         val artwork =
             renderer.obj("thumbnail")
                 ?.arr("thumbnails")
                 ?.lastOrNull()
                 ?.let { (it as? JsonObject)?.str("url") }
+
         return IosTrack(
             id = id,
             title = renderer.runsText("title") ?: return null,
-            artist = renderer.runsText("ownerText") ?: renderer.runsText("longBylineText") ?: "",
+            artist = renderer.runsText("ownerText")
+                ?: renderer.runsText("longBylineText")
+                ?: "",
             album = null,
             artworkUrl = artwork,
             durationSeconds = renderer.str("lengthText")?.let(::parseDuration)
@@ -107,16 +129,21 @@ internal object SearchMapper {
 
     private fun parsePlaylistVideoRenderer(renderer: JsonObject?): IosTrack? {
         if (renderer == null) return null
+
         val id = renderer.str("videoId") ?: return null
+
         val artwork =
             renderer.obj("thumbnail")
                 ?.arr("thumbnails")
                 ?.lastOrNull()
                 ?.let { (it as? JsonObject)?.str("url") }
+
         return IosTrack(
             id = id,
             title = renderer.runsText("title") ?: return null,
-            artist = renderer.runsText("longBylineText") ?: renderer.runsText("shortBylineText") ?: "",
+            artist = renderer.runsText("longBylineText")
+                ?: renderer.runsText("shortBylineText")
+                ?: "",
             album = null,
             artworkUrl = artwork,
             durationSeconds = renderer.str("lengthText")?.let(::parseDuration),
@@ -125,14 +152,21 @@ internal object SearchMapper {
 
     private fun parseDuration(text: String): Long? {
         val parts = text.trim().split(":").mapNotNull { it.toLongOrNull() }
+
         if (parts.isEmpty() || parts.size > 3) return null
+
         var seconds = 0L
-        for (p in parts) seconds = seconds * 60 + p
+
+        for (part in parts) {
+            seconds = seconds * 60 + part
+        }
+
         return seconds.takeIf { it > 0 }
     }
 
     private fun JsonObject.textOf(key: String): String? =
-        this.obj(key)?.runsText("text") ?: this.obj(key)?.str("simpleText")
+        this.obj(key)?.runsText("text")
+            ?: this.obj(key)?.str("simpleText")
 
     private fun JsonObject.runsText(key: String): String? =
         this.obj(key)
@@ -141,10 +175,14 @@ internal object SearchMapper {
             ?.joinToString("")
             ?.takeIf { it.isNotBlank() }
 
-    private fun JsonElement?.obj(key: String): JsonObject? = (this as? JsonObject)?.get(key) as? JsonObject
+    private fun JsonElement?.obj(key: String): JsonObject? =
+        (this as? JsonObject)?.get(key) as? JsonObject
 
-    private fun JsonElement?.arr(key: String): JsonArray? = (this as? JsonObject)?.get(key) as? JsonArray
+    private fun JsonElement?.arr(key: String): JsonArray? =
+        (this as? JsonObject)?.get(key) as? JsonArray
 
     private fun JsonElement?.str(key: String): String? =
-        ((this as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ((this as? JsonObject)?.get(key) as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
 }
